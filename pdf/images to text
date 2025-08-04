@@ -1,0 +1,80 @@
+#part 1 - this part converts pdf into images with each page being one image
+
+from pdf2image import convert_from_path, convert_from_bytes
+from pdf2image.exceptions import (
+    PDFInfoNotInstalledError,
+    PDFPageCountError,
+    PDFSyntaxError
+)
+images = convert_from_path("file_path") #copy-paste the pdf file path here
+
+output_folder = "image folder path" #copy-paste the folder path where you want the images to be stored
+import os
+os.makedirs(output_folder, exist_ok=True)
+
+for i, img in enumerate(images):
+    img.save(f"{output_folder}/page_{i+1}.png", "PNG")
+
+#part 2 - this part calls openAI and converts each of the images into a text summary, and stores that in a text file
+
+import openai
+import os
+import glob
+import re
+import time
+
+openai.api_key = "open ai API key" #create API key on open AI and copy-past here
+
+image_path = "image folder path" #same path that was created in first part
+
+def summarize_image(image_path):
+     with open(image_path, "rb") as img_file:
+        img_bytes = img_file.read()
+        import base64
+        img_b64 = base64.b64encode(img_bytes).decode('utf-8')
+        response = openai.ChatCompletion.create(
+            model="gpt-4.1-mini",  # or your vision-enabled GPT-4 model
+            messages=[
+                {"role": "user",
+                 "content": [
+                        {"type": "text", "text": "Please analyze this image and summarize the key information."},
+                        {"type": "image_url", "image_url": {"url":f"data:image/png;base64,{img_b64}"}}
+                            ]
+                }
+            ],
+            #files=[{"name": os.path.basename(image_path), "data": img_b64}]
+        )
+     return response.choices[0].message.content
+
+
+if __name__ == "__main__":
+    # Adjust the glob pattern to point to your images folder
+    #image_files = sorted(glob.glob("image folder path/page_*.png")) #same images folder path that was previously created and used
+    def page_number(filename):
+        match = re.search(r'page_(\d+)\.png', filename)
+        return int(match.group(1)) if match else float('inf')
+
+# Set your desired page range here
+    start_page = 1 
+    end_page = 200
+
+# Get all matching files
+    all_files = glob.glob("image folder path/page_*.png") #same images folder path that was previously created and used
+# Filter by page number range
+    selected_files = [
+        f for f in all_files
+        if start_page <= page_number(f) <= end_page
+    ]
+# Sort numerically
+    image_files = sorted(selected_files, key=page_number)
+
+with open("text_file_name.txt", "w") as f:                        #add the text file that that you want to be created
+    for img in image_files: #set max requests as 5, 10 etc
+        print(f"=== {img} ===")
+        f.write(f"==={img}===\n")
+        summary = summarize_image(img)
+        print(summary)
+        f.write(summary + "\n\n")
+        print()
+        time.sleep(15)                                            #the timer helps in avoiding openAI overload, and blocking
+
